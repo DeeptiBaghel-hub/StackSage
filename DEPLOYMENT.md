@@ -1,7 +1,20 @@
 # Deploying StackSage
 
-Three pieces, three free tiers: MongoDB Atlas (database), Render (API),
-Vercel (frontend). Total time is usually 20-30 minutes the first time.
+Four pieces, three free tiers: MongoDB Atlas (database), Firebase
+Authentication, Render (API), and Vercel (frontend). Total time is usually
+20-30 minutes the first time.
+
+## 0. Authentication — Firebase
+
+1. Create a Firebase project at [console.firebase.google.com](https://console.firebase.google.com/).
+2. In **Authentication → Sign-in method**, enable **Email/Password**.
+3. In **Project settings → General**, register a Web app and copy its
+   `apiKey`, `authDomain`, `projectId`, and `appId`.
+4. In **Authentication → Settings → Authorized domains**, add the Vercel
+   deployment domain and any custom domain used for the frontend.
+5. In **Project settings → Service accounts**, generate a private key. Keep
+   this private key secret; it is only for the backend and must never be
+   committed or added to Vercel.
 
 ## 1. Database — MongoDB Atlas
 
@@ -37,6 +50,9 @@ Vercel (frontend). Total time is usually 20-30 minutes the first time.
    - `GEMINI_API_KEY` — free key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey);
      the app works fine without it, but the chat assistant won't respond
      until it's set
+   - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`
+     — values from the Firebase service-account JSON. Paste the private key
+     as provided; escaped `\n` sequences are also supported.
 5. Deploy. Once live, copy the API's URL, something like
    `https://aws-stack-advisor-api.onrender.com`.
 6. **Seed the catalog.** Render's free tier doesn't give you a persistent
@@ -59,6 +75,9 @@ demo this live — or upgrade off the free tier if that matters for your demo.
    `frontend`. Vercel auto-detects the Vite build command and output directory.
 3. Add an environment variable:
    - `VITE_API_URL` = `https://<your-render-api-url>/api`
+   - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`,
+     `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` — values from
+     the Firebase Web app configuration
 4. Deploy. Vercel gives you a URL like `https://aws-stack-advisor.vercel.app`.
    (`vercel.json` in `frontend/` already handles SPA routing, so refreshing on
    `/services` or `/compare` won't 404.)
@@ -75,6 +94,12 @@ real Vercel URL (so CORS allows requests from it), and redeploy the API.
   and the frontend is talking to the right API)
 - Sign up for an account and save a recommendation (confirms auth + Mongo
   writes are working end to end)
+- Verify the signup email before signing in
+
+Existing MongoDB profiles and saved recommendations are retained. Each
+existing user should create a Firebase account using the same email address
+and verify it; the API then attaches that Firebase identity to the existing
+MongoDB profile. Existing passwords are not migrated.
 
 ## Updating the catalog later
 

@@ -22,6 +22,7 @@ process.env.CLIENT_ORIGIN = 'http://localhost:5173';
 const app = require('../src/app');
 const { computeRecommendation } = require('../src/utils/recommendationEngine');
 const Service = require('../src/models/Service');
+const User = require('../src/models/User');
 const services = require('../src/data/serviceCatalog');
 
 let mongod;
@@ -136,42 +137,30 @@ test('POST /api/recommend rejects a missing answers object', async () => {
   assert.equal(res.status, 400);
 });
 
-test('auth: register, then login, then fetch /me', async () => {
-  const email = `test-${Date.now()}@example.com`;
+test('auth: Firebase session exchange requires an ID token', async () => {
+  const res = await request(app).post('/api/auth/firebase/session').send({});
+  assert.equal(res.status, 400);
+});
 
-  const registerRes = await request(app)
+test('auth: Firebase session exchange reports missing server credentials', async () => {
+  const res = await request(app)
+    .post('/api/auth/firebase/session')
+    .send({ idToken: 'test-token' });
+  assert.equal(res.status, 503);
+  assert.equal(res.body.message, 'Firebase authentication is not configured on the server.');
+});
+
+test('auth: local password registration is no longer available', async () => {
+  const res = await request(app)
     .post('/api/auth/register')
-    .send({ name: 'Test User', email, password: 'password123' });
-  assert.equal(registerRes.status, 201);
-  assert.ok(registerRes.body.token);
-  assert.equal(registerRes.body.user.email, email);
-
-  const loginRes = await request(app)
-    .post('/api/auth/login')
-    .send({ email, password: 'password123' });
-  assert.equal(loginRes.status, 200);
-  assert.ok(loginRes.body.token);
-
-  const meRes = await request(app)
-    .get('/api/auth/me')
-    .set('Authorization', `Bearer ${loginRes.body.token}`);
-  assert.equal(meRes.status, 200);
-  assert.equal(meRes.body.user.email, email);
+    .send({ name: 'Test User', email: 'legacy@example.com', password: 'password123' });
+  assert.equal(res.status, 404);
 });
 
-test('auth: registering the same email twice returns 409', async () => {
-  const email = `dupe-${Date.now()}@example.com`;
-  await request(app).post('/api/auth/register').send({ name: 'A', email, password: 'password123' });
-  const secondRes = await request(app).post('/api/auth/register').send({ name: 'B', email, password: 'password123' });
-  assert.equal(secondRes.status, 409);
-});
-
-test('auth: wrong password returns 401', async () => {
-  const email = `wrongpw-${Date.now()}@example.com`;
-  await request(app).post('/api/auth/register').send({ name: 'A', email, password: 'password123' });
-  const res = await request(app).post('/api/auth/login').send({ email, password: 'not-the-password' });
-  assert.equal(res.status, 401);
-});
+async function createUserAndToken(name, email) {
+  const user = await User.create({ name, email });
+  return jwt.sign({ sub: user._id.toString() }, process.env.JWT_SECRET);
+}
 
 test('auth: protected routes reject requests with no token', async () => {
   const res = await request(app).get('/api/auth/me');
@@ -189,8 +178,7 @@ test('auth: protected routes reject requests with no token', async () => {
 
 test('profile: updates the display name', async () => {
   const email = `profile-name-${Date.now()}@example.com`;
-  const registerRes = await request(app).post('/api/auth/register').send({ name: 'Old Name', email, password: 'password123' });
-  const token = registerRes.body.token;
+  const token = await createUserAndToken('Old Name', email);
 
   const res = await request(app)
     .put('/api/auth/profile')
@@ -204,52 +192,12 @@ test('profile: updates the display name', async () => {
 
 test('profile: /me reflects the updated name afterward', async () => {
   const email = `profile-persist-${Date.now()}@example.com`;
-  const registerRes = await request(app).post('/api/auth/register').send({ name: 'Old Name', email, password: 'password123' });
-  const token = registerRes.body.token;
+  const token = await createUserAndToken('Old Name', email);
 
   await request(app).put('/api/auth/profile').set('Authorization', `Bearer ${token}`).send({ name: 'Persisted Name' });
 
   const meRes = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
   assert.equal(meRes.body.user.name, 'Persisted Name');
-});
-
-test('profile: changes password with a correct current password', async () => {
-  const email = `profile-pw-${Date.now()}@example.com`;
-  const registerRes = await request(app).post('/api/auth/register').send({ name: 'A', email, password: 'oldpassword123' });
-  const token = registerRes.body.token;
-
-  const res = await request(app)
-    .put('/api/auth/profile')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ currentPassword: 'oldpassword123', newPassword: 'newpassword456' });
-  assert.equal(res.status, 200);
-
-  const loginRes = await request(app).post('/api/auth/login').send({ email, password: 'newpassword456' });
-  assert.equal(loginRes.status, 200);
-});
-
-test('profile: rejects a password change with the wrong current password', async () => {
-  const email = `profile-wrongpw-${Date.now()}@example.com`;
-  const registerRes = await request(app).post('/api/auth/register').send({ name: 'A', email, password: 'password123' });
-  const token = registerRes.body.token;
-
-  const res = await request(app)
-    .put('/api/auth/profile')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ currentPassword: 'totally-wrong', newPassword: 'newpassword456' });
-  assert.equal(res.status, 401);
-});
-
-test('profile: rejects a new password with no current password provided', async () => {
-  const email = `profile-nocurrpw-${Date.now()}@example.com`;
-  const registerRes = await request(app).post('/api/auth/register').send({ name: 'A', email, password: 'password123' });
-  const token = registerRes.body.token;
-
-  const res = await request(app)
-    .put('/api/auth/profile')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ newPassword: 'newpassword456' });
-  assert.equal(res.status, 400);
 });
 
 test('profile: rejects updates from an unauthenticated request', async () => {
@@ -308,8 +256,7 @@ test('services: compare with a missing slug returns 400', async () => {
 
 async function registerAndGetToken(emailPrefix) {
   const email = `${emailPrefix}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const res = await request(app).post('/api/auth/register').send({ name: 'Tester', email, password: 'password123' });
-  return res.body.token;
+  return createUserAndToken('Tester', email);
 }
 
 test('history: saving a recommendation generates a shareId and persists the WAF score', async () => {

@@ -38,9 +38,10 @@ npm run report        # view the HTML report from the last run
 - The full stepped quiz → results flow, including that the diagram actually
   branches (not a hardcoded chain) and the Well-Architected review renders
 - The free-text description mode, including the no-API-key failure path
-- Auth: register, login, wrong password, duplicate email, profile name and
-  password changes (verified by actually logging in with the new password
-  afterward, not just checking the API response)
+- Auth: protected-session behavior and profile-name updates. Firebase-managed
+  registration, login, and password reset must be validated against the
+  configured Firebase project separately; the default E2E suite uses isolated
+  test sessions and does not create external Firebase accounts.
 - Service catalog search/filter, compare page (default, featured pairs, an
   uncommon pair with no curated verdict)
 - History: save, view, delete, and that one user never sees another user's

@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
+import { firebaseAuthErrorMessage } from '../utils/firebaseAuthError';
 
 export default function ProfilePage() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, changePassword } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [nameSaving, setNameSaving] = useState(false);
   const [nameError, setNameError] = useState('');
@@ -53,13 +54,13 @@ export default function ProfilePage() {
     }
     setPwSaving(true);
     try {
-      await updateProfile({ currentPassword, newPassword });
+      await changePassword(currentPassword, newPassword);
       toast.success('Password changed.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } catch (err) {
-      setPwError(err.response?.data?.message || 'Could not change your password.');
+      setPwError(firebaseAuthErrorMessage(err, 'Could not change your password.'));
     } finally {
       setPwSaving(false);
     }

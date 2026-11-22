@@ -1,7 +1,19 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import {
+  createUserWithEmailAndPassword,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updatePassword,
+  updateProfile as updateFirebaseProfile,
+} from 'firebase/auth';
 import api from '../api/axios';
+import { requireFirebaseAuth } from '../config/firebase';
 
 const AuthContext = createContext(null);
 
@@ -11,9 +23,18 @@ export function AuthProvider({ children }) {
   const navigate = useNavigate();
 
   const userRef = useRef(null);
+  const firebaseAuth = useRef(null);
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  useEffect(() => {
+    try {
+      firebaseAuth.current = requireFirebaseAuth();
+    } catch {
+      firebaseAuth.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -47,20 +68,50 @@ export function AuthProvider({ children }) {
   }, [navigate]);
 
   async function register(name, email, password) {
-    const res = await api.post('/auth/register', { name, email, password });
-    localStorage.setItem('token', res.data.token);
-    setUser(res.data.user);
+    const auth = requireFirebaseAuth();
+    const credential = await createUserWithEmailAndPassword(auth, email, password);
+    try {
+      await updateFirebaseProfile(credential.user, { displayName: name });
+      await sendEmailVerification(credential.user);
+    } finally {
+      await signOut(auth);
+    }
+    localStorage.removeItem('token');
+    userRef.current = null;
+    setUser(null);
   }
 
   async function login(email, password) {
-    const res = await api.post('/auth/login', { email, password });
-    localStorage.setItem('token', res.data.token);
-    setUser(res.data.user);
+    const auth = requireFirebaseAuth();
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    if (!credential.user.emailVerified) {
+      try {
+        await sendEmailVerification(credential.user);
+      } finally {
+        await signOut(auth);
+      }
+      throw new Error('Verify your email address before signing in. We sent you a new verification link.');
+    }
+
+    const idToken = await credential.user.getIdToken();
+    try {
+      const res = await api.post('/auth/firebase/session', { idToken });
+      localStorage.setItem('token', res.data.token);
+      setUser(res.data.user);
+    } catch (error) {
+      await signOut(auth);
+      throw error;
+    }
   }
 
-  function logout() {
-    localStorage.removeItem('token');
-    setUser(null);
+  async function logout() {
+    try {
+      if (firebaseAuth.current) await signOut(firebaseAuth.current);
+    } finally {
+      localStorage.removeItem('token');
+      userRef.current = null;
+      setUser(null);
+    }
   }
 
   async function updateProfile(payload) {
@@ -69,8 +120,23 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }
 
+  async function changePassword(currentPassword, newPassword) {
+    const auth = requireFirebaseAuth();
+    const currentUser = auth.currentUser;
+    if (!currentUser?.email) {
+      throw new Error('Sign in again before changing your password.');
+    }
+    const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+    await reauthenticateWithCredential(currentUser, credential);
+    await updatePassword(currentUser, newPassword);
+  }
+
+  async function resetPassword(email) {
+    await sendPasswordResetEmail(requireFirebaseAuth(), email);
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, register, login, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, register, login, logout, updateProfile, changePassword, resetPassword }}>
       {children}
     </AuthContext.Provider>
   );

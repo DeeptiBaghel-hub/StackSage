@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { getAuthPrompt } from '../utils/authPrompt';
+import { firebaseAuthErrorMessage } from '../utils/firebaseAuthError';
 
 export default function RegisterPage() {
   const [name, setName] = useState('');
@@ -22,11 +23,13 @@ export default function RegisterPage() {
     setSubmitting(true);
     try {
       await register(name, email, password);
-      toast.success('Account created.');
-      const from = location.state?.from;
-      navigate(from ? `${from.pathname || '/'}${from.search || ''}${from.hash || ''}` : '/', { replace: true });
+      toast.success('Verification email sent. Verify your address, then sign in.');
+      navigate('/login', {
+        replace: true,
+        state: { ...location.state, email, emailVerification: true },
+      });
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not create your account.');
+      setError(firebaseAuthErrorMessage(err, 'Could not create your account.'));
     } finally {
       setSubmitting(false);
     }

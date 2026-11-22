@@ -42,13 +42,13 @@ app.use(
 );
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
-// authLimiter is applied per-route inside authRoutes.js — only to
-// register/login, which are the actual brute-force targets. Routes like
+// The auth limiter applies only to Firebase session exchange. Routes like
 // /me and /profile already require a valid JWT, so they don't need the
-// same protection, and someone legitimately editing their profile a few
-// times shouldn't hit a "too many attempts" wall meant for blocking
-// credential stuffing.
+// same protection.
 app.use('/api/auth', authRoutes);
+if (process.env.NODE_ENV === 'test') {
+  app.use('/api/test', require('./routes/testAuthRoutes'));
+}
 app.use('/api/recommend', recommendRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/assistant', assistantRoutes);

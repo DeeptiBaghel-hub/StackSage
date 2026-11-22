@@ -9,8 +9,8 @@ test.beforeEach(async ({ page, request, signedIn }) => {
   if (!signedIn) return;
 
   const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
-  const response = await request.post(`${API_URL}/auth/register`, {
-    data: { name: 'E2E User', email, password: 'password12345' },
+  const response = await request.post(`${API_URL}/test/session`, {
+    data: { name: 'E2E User', email },
   });
   if (!response.ok()) {
     throw new Error(`Could not create E2E session (${response.status()}).`);

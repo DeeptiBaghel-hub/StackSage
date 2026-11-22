@@ -658,6 +658,17 @@ h2 {
   color: var(--text-dim);
   margin-top: 20px;
 }
+.field .form-hint {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+.field .form-hint:hover {
+  color: var(--text);
+}
 
 /* ---- history ---- */
 .history-item {

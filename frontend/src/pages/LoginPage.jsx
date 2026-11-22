@@ -3,16 +3,17 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { getAuthPrompt } from '../utils/authPrompt';
+import { firebaseAuthErrorMessage } from '../utils/firebaseAuthError';
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const [email, setEmail] = useState(location.state?.email || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { login } = useAuth();
+  const { login, resetPassword } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const accessPrompt = getAuthPrompt(location.state?.from);
 
   async function handleSubmit(e) {
@@ -25,9 +26,23 @@ export default function LoginPage() {
       const from = location.state?.from;
       navigate(from ? `${from.pathname || '/'}${from.search || ''}${from.hash || ''}` : '/', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not sign in.');
+      setError(firebaseAuthErrorMessage(err, 'Could not sign in.'));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePasswordReset() {
+    setError('');
+    if (!email.trim()) {
+      setError('Enter your email address first.');
+      return;
+    }
+    try {
+      await resetPassword(email);
+      toast.success('If an account exists for that email, a password reset link is on its way.');
+    } catch (err) {
+      setError(firebaseAuthErrorMessage(err, 'Could not send a password reset email.'));
     }
   }
 
@@ -36,6 +51,9 @@ export default function LoginPage() {
       <section className="auth-card">
         <div className="eyebrow">account</div>
         <h1>Sign in</h1>
+        {location.state?.emailVerification && (
+          <p className="form-hint">Check your inbox and verify your email before signing in.</p>
+        )}
         {accessPrompt && (
           <div className="auth-context">
             <div className="auth-context-eyebrow">{accessPrompt.eyebrow}</div>
@@ -55,6 +73,9 @@ export default function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
             />
+            <button className="form-hint" type="button" onClick={handlePasswordReset}>
+              Forgot password?
+            </button>
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>

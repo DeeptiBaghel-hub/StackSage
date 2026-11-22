@@ -46,13 +46,13 @@ graph TD
 
     subgraph API ["Backend API (Express + Node.js)"]
         Guard["Helmet + CORS + Scoped Rate Limiter"]
-        Auth["JWT Authentication & Bcrypt Password Hashing"]
+        Auth["Firebase Auth + Verified ID Token Exchange"]
         Engine["Deterministic Recommendation & WAF Scorer Engine"]
         Telemetry["Structured Pino Logging & X-Request-Id Correlation"]
     end
 
     subgraph Storage ["Data Layer (MongoDB Atlas)"]
-        DBUser[("User Accounts & Profile Credentials")]
+        DBUser[("User Profiles")]
         DBRecs[("Saved Architectures & Share IDs")]
         DBCatalog[("25-Service Catalog & Curated Matchups")]
     end
@@ -63,6 +63,7 @@ graph TD
     end
 
     UI -->|"REST / JWT"| Guard
+    UI -->|"Firebase email/password"| Auth
     Guard --> Auth
     Guard --> Engine
     Guard --> Telemetry
@@ -78,7 +79,8 @@ graph TD
 
 ## Stack
 
-- **MongoDB** — user accounts, saved recommendations, and the 25-service catalog (Mongoose)
+- **Firebase Authentication** — email/password accounts, email verification, and password resets
+- **MongoDB** — user profiles, saved recommendations, and the 25-service catalog (Mongoose)
 - **Express** — REST API: auth (JWT), recommendations, and the service/compare endpoints
 - **React** — Vite-powered SPA, React Router, a small hand-built design system (no UI kit)
 - **Node.js** — runs the Express server
@@ -111,7 +113,7 @@ graph TD
   (Lambda vs EC2, ECS vs EKS, RDS vs Aurora, DynamoDB vs RDS)
 - Original, custom-drawn icons per service category — not AWS's own icon
   set, which is trademarked
-- Email/password auth with hashed passwords (bcrypt) and JWT sessions
+- Firebase email/password auth with verified email, password reset, and Firebase-verified API sessions
 - Signed-in users can save, view, and delete past recommendations
 - **An AI chat assistant** ("why ECS over EKS?", "how much would this cost?"),
   grounded in the app's own service catalog and curated comparisons so its
@@ -149,7 +151,7 @@ graph TD
   preference on first visit. Every color pair in the light theme was
   checked against WCAG AA contrast with an actual script, not eyeballed —
   two of the first-pass values initially failed and needed darkening
-- **A profile page** — edit your display name, change your password
+- **A profile page** — edit your display name, change your Firebase password
   (requires the current one), see when you joined and how many stacks
   you've saved
 - **A dashboard** (`/dashboard`) for signed-in users — real aggregated
@@ -236,7 +238,7 @@ graph TD
   Works from a recommendation's actual services (linked from results) or
   from a generic preset if you land on it directly
 - Security hardening: `helmet` HTTP headers, rate limiting scoped to the
-  actual brute-force-sensitive endpoints (login/register), and every async
+  Firebase session-exchange endpoint, and every async
   route wrapped so a database error returns a clean 500 instead of
   crashing the whole process
 - Session expiry is handled globally: the auth middleware tags a
@@ -244,8 +246,8 @@ graph TD
   client-side axios interceptor reacts to that code (not to any 401) by
   clearing the stale session, showing a toast, and redirecting to login.
   Keying off the code matters — a wrong login password or a wrong "current
-  password" on the profile page are also 401s, and must just show an inline
-  error rather than sign you out. Both directions have E2E tests.
+  password" on the profile page are handled by Firebase and show inline
+  errors rather than signing you out.
 - **Observability**: structured JSON logs (pino) with a correlation id on
   every request — carried in the `X-Request-Id` response header and in any
   error's JSON body, so a user-reported error can actually be traced back
@@ -262,8 +264,7 @@ graph TD
   exercising real HTTP requests against the actual Express app with an
   in-memory MongoDB (`backend`: `npm run test:integration`), and Playwright
   E2E tests driving a real browser against the real client and API
-  (`e2e/`) — 72 tests covering the full
-  auth/quiz/history/share/describe/dashboard/compare/tweak/terraform
+  (`e2e/`) — tests covering protected-session, quiz/history/share/describe/dashboard/compare/tweak/terraform
   flows, including things only a browser-level test catches, like a
   password change actually working when you log back in with it afterward
 ## Project structure
@@ -342,6 +343,10 @@ credit card required for the free tier as of this writing; the rest of the
 app works fine without it, the chat widget just returns a clear error until
 it's set).
 
+Firebase Auth also needs a Firebase project configured for email/password.
+Use the Web app config in `frontend/.env` and service-account credentials in
+`backend/.env`; see [DEPLOYMENT.md](./DEPLOYMENT.md) for the exact variables.
+
 **2. Start the frontend**
 
 ```bash
@@ -351,8 +356,8 @@ npm install
 npm run dev               # http://localhost:5173
 ```
 
-Open `http://localhost:5173`. The quiz and catalog/compare pages work without
-an account; sign up to save quiz results to your history.
+Open `http://localhost:5173`. Create an account and verify the email before
+signing in to use the protected workspace and save quiz results.
 
 **3. Run the backend tests**
 
@@ -379,10 +384,9 @@ E2E_MONGO_URI="<your MongoDB connection string>" npm test
 
 | Method | Path                       | Auth | Description                          |
 |--------|----------------------------|------|---------------------------------------|
-| POST   | `/api/auth/register`       | —    | Create an account, returns a JWT      |
-| POST   | `/api/auth/login`          | —    | Sign in, returns a JWT                |
+| POST   | `/api/auth/firebase/session` | —  | Exchange a verified Firebase ID token for an API session |
 | GET    | `/api/auth/me`             | ✔    | Current user                          |
-| PUT    | `/api/auth/profile`        | ✔    | Update name and/or password           |
+| PUT    | `/api/auth/profile`        | ✔    | Update display name                   |
 | POST   | `/api/recommend`           | ✔    | `{ answers }` → recommended stack     |
 | POST   | `/api/recommend/from-description` | ✔ | `{ description }` → AI-extracted answers + recommended stack |
 | POST   | `/api/recommend/history`   | ✔    | Save a recommendation                 |
@@ -402,11 +406,11 @@ Full walkthrough in [DEPLOYMENT.md](./DEPLOYMENT.md). Short version:
 
 - **Database**: MongoDB Atlas free tier
 - **API**: Render (a `render.yaml` Blueprint is included) — set `MONGO_URI`,
-  `JWT_SECRET`, and `CLIENT_ORIGIN`
+  `JWT_SECRET`, `CLIENT_ORIGIN`, and Firebase service-account credentials
 - **Frontend**: Vercel or Netlify — build command `npm run build`, output
   directory `dist` (a `vercel.json` and `_redirects` are included so
   client-side routes like `/services` don't 404 on refresh). Set `VITE_API_URL`
-  to your deployed API's `/api` URL
+  and the Firebase Web app `VITE_FIREBASE_*` variables
 
 ## Architectural Trade-offs & Engineering Decisions
 
