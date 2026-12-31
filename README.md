@@ -2,7 +2,7 @@
 
 A full-stack cloud architecture advisor that recommends optimal AWS system architectures based on requirements, renders interactive topological branching diagrams, evaluates stacks against the AWS Well-Architected Framework, generates hardened Terraform templates, and features grounded AI conversational intake.
 
-[![CI](https://github.com/DeeptiBaghel-hub/AWS-Stack-advisor/actions/workflows/ci.yml/badge.svg)](https://github.com/DeeptiBaghel-hub/AWS-Stack-advisor/actions/workflows/ci.yml)
+[![CI](https://github.com/DeeptiBaghel-hub/StackSage/actions/workflows/ci.yml/badge.svg)](https://github.com/DeeptiBaghel-hub/StackSage/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D18.0.0-green.svg)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18.3-61dafb.svg)](https://react.dev/)
